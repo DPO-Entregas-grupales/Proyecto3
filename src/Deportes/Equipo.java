@@ -217,6 +217,10 @@ public class Equipo {
         if (competencia.getCategoria() != this.categoriaEdad) {
             return "La categoría del equipo no corresponde a la de la competencia";
         }
+        if (competencia.getDeporte() != null && competencia.getDeporte() != this.deporteEquipo) {
+            return "La competencia es de " + competencia.getDeporte().getNombreDeporte()
+                    + " y el equipo es de " + this.deporteEquipo.getNombreDeporte();
+        }
         int minimo = this.deporteEquipo.getMinJugadores();
         if (nominaJugadores == null || nominaJugadores.size() < minimo) {
             return "La nómina no alcanza el mínimo de jugadores (" + minimo + ")";

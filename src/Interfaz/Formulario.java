@@ -107,12 +107,20 @@ public class Formulario {
 
     /** Lista de selección múltiple. */
     public Formulario lista(String clave, String etiqueta, Collection<String> opciones) {
+        return lista(clave, etiqueta, opciones, false);
+    }
+
+    /** Lista de selección múltiple; con preseleccionar = true todas las opciones aparecen marcadas. */
+    public Formulario lista(String clave, String etiqueta, Collection<String> opciones, boolean preseleccionar) {
         DefaultListModel<String> modelo = new DefaultListModel<>();
         for (String o : opciones) {
             modelo.addElement(o);
         }
         JList<String> lista = new JList<>(modelo);
         lista.setVisibleRowCount(6);
+        if (preseleccionar && !opciones.isEmpty()) {
+            lista.setSelectionInterval(0, opciones.size() - 1);
+        }
         JScrollPane scroll = new JScrollPane(lista);
         scroll.setPreferredSize(new Dimension(260, 110));
         campos.put(clave, lista);

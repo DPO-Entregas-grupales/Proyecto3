@@ -16,6 +16,9 @@ import java.util.function.DoubleFunction;
  */
 public abstract class GraficoCartesiano extends GraficoBase {
 
+    /** Largo máximo (en píxeles) de un nombre dibujado en vertical. */
+    private static final int ETIQUETA_VERTICAL_MAX = 120;
+
     protected List<String> categorias = new ArrayList<>();
     protected Map<String, List<Double>> series = new LinkedHashMap<>();
     protected DoubleFunction<String> formato = GraficoBase::formatoNumero;
@@ -97,7 +100,18 @@ public abstract class GraficoCartesiano extends GraficoBase {
         }
         int izq = x + anchoEtiquetaY + 10;
         int arriba = y + altoLeyenda + 8;
-        int abajo = y + alto - 22;
+        // Si los nombres no caben uno al lado del otro, se dibujan todos en vertical (nunca se omiten)
+        int anchoMaxEtiqueta = 0;
+        for (String c : categorias) {
+            anchoMaxEtiqueta = Math.max(anchoMaxEtiqueta, fm.stringWidth(c));
+        }
+        int anchoBandaEstimado = Math.max((x + ancho - izq - 4) / categorias.size(), 1);
+        boolean etiquetasVerticales = anchoMaxEtiqueta > anchoBandaEstimado - 4;
+        int altoEtiquetas = 22;
+        if (etiquetasVerticales) {
+            altoEtiquetas = Math.min(anchoMaxEtiqueta, ETIQUETA_VERTICAL_MAX) + 14;
+        }
+        int abajo = y + alto - altoEtiquetas;
         plot = new Rectangle(izq, arriba, Math.max(10, x + ancho - izq - 4), Math.max(10, abajo - arriba));
 
         // Cuadrícula horizontal tenue y etiquetas del eje Y
@@ -114,20 +128,21 @@ public abstract class GraficoCartesiano extends GraficoBase {
         g.setColor(EJE);
         g.draw(new Line2D.Double(plot.x, plot.y + plot.height, plot.x + plot.width, plot.y + plot.height));
 
-        // Etiquetas del eje X
+        // Etiquetas del eje X: una por categoría, para que cada barra tenga su nombre
         g.setColor(TEXTO_SECUNDARIO);
         int anchoBanda = plot.width / categorias.size();
-        int paso = 1;
-        int anchoMaxEtiqueta = 0;
-        for (String c : categorias) {
-            anchoMaxEtiqueta = Math.max(anchoMaxEtiqueta, Math.min(fm.stringWidth(c), 90));
-        }
-        if (anchoMaxEtiqueta > anchoBanda) {
-            paso = (int) Math.ceil((double) anchoMaxEtiqueta / Math.max(anchoBanda, 1));
-        }
-        for (int i = 0; i < categorias.size(); i += paso) {
-            String t = ajustar(fm, categorias.get(i), Math.max(anchoBanda * paso - 4, 20));
-            g.drawString(t, (float) (centroX(i) - fm.stringWidth(t) / 2.0), plot.y + plot.height + 16);
+        for (int i = 0; i < categorias.size(); i++) {
+            if (etiquetasVerticales) {
+                String t = ajustar(fm, categorias.get(i), ETIQUETA_VERTICAL_MAX);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.translate(centroX(i) - fm.getAscent() / 2.0 + 2, plot.y + plot.height + 8);
+                g2.rotate(Math.PI / 2);
+                g2.drawString(t, 0, 0);
+                g2.dispose();
+            } else {
+                String t = ajustar(fm, categorias.get(i), Math.max(anchoBanda - 4, 20));
+                g.drawString(t, (float) (centroX(i) - fm.stringWidth(t) / 2.0), plot.y + plot.height + 16);
+            }
         }
 
         dibujarSeries(g);

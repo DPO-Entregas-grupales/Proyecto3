@@ -90,6 +90,14 @@ public class Competencia {
 		}
 	}
 
+	/** Deporte de la competencia: el del primer equipo inscrito (null mientras no haya inscripciones). */
+	public Deporte getDeporte() {
+		if (inscripcionesCompetencia.isEmpty()) {
+			return null;
+		}
+		return inscripcionesCompetencia.get(0).getEquipo().getDeporteEquipo();
+	}
+
 	public List<PartidoCompetencia> getPartidosCompetencia() {
 		return partidosCompetencia;
 	}

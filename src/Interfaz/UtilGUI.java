@@ -53,7 +53,7 @@ public final class UtilGUI {
     }
 
     public static JPanel barra(JButton... botones) {
-        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        JPanel p = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 4));
         for (JButton b : botones) {
             p.add(b);
         }

@@ -213,16 +213,41 @@ public class PanelAdminDeportes extends PanelBase {
     }
 
     private void inscribirEquipo() {
-        Formulario f = new Formulario("Inscribir equipo en competencia")
-                .combo("equipo", "Equipo", nombresEquipos())
-                .combo("competencia", "Competencia", nombresCompetencias())
-                .lista("nomina", "Nómina de jugadores (varios)", opcionesUsuarios(Socio.class));
-        if (!f.mostrar(this)) {
+        // Paso 1: equipo y competencia (solo las competencias compatibles con el equipo)
+        Formulario f1 = new Formulario("Inscribir equipo en competencia (1 de 2)")
+                .combo("equipo", "Equipo", nombresEquipos());
+        if (!f1.mostrar(this)) {
             return;
         }
-        f.requerir("equipo", "competencia");
-        List<Socio> nomina = sociosDe(f.seleccionados("nomina"));
-        club().realizarInscripcionCompetencia(0, "-", f.valor("equipo"), f.valor("competencia"), nomina);
+        f1.requerir("equipo");
+        Equipo equipo = club().getEquipos().get(f1.valor("equipo"));
+        List<String> compatibles = new ArrayList<>();
+        for (Competencia c : club().getCompetencias().values()) {
+            boolean mismoDeporte = c.getDeporte() == null || c.getDeporte() == equipo.getDeporteEquipo();
+            if (mismoDeporte && c.getCategoria() == equipo.getCategoriaEdad() && !equipo.estaInscritoEn(c)) {
+                compatibles.add(c.getNombreCompetencia());
+            }
+        }
+        if (compatibles.isEmpty()) {
+            throw new IllegalArgumentException("No hay competencias disponibles para este equipo (mismo deporte y categoría, sin inscripción previa).");
+        }
+        // Paso 2: la nómina solo ofrece los jugadores habilitados del equipo, ya marcados
+        List<String> jugadores = new ArrayList<>();
+        for (Socio s : equipo.getSocios()) {
+            if (s.isActivo() && equipo.socioPuedeJugar(s)) {
+                jugadores.add(opcion(s));
+            }
+        }
+        Formulario f2 = new Formulario("Inscribir equipo en competencia (2 de 2)")
+                .combo("competencia", "Competencia", compatibles)
+                .lista("nomina", "Nómina (mínimo " + equipo.getDeporteEquipo().getMinJugadores() + "; quite a quien no jugará)",
+                        jugadores, true);
+        if (!f2.mostrar(this)) {
+            return;
+        }
+        f2.requerir("competencia");
+        List<Socio> nomina = sociosDe(f2.seleccionados("nomina"));
+        club().realizarInscripcionCompetencia(0, "-", equipo.getNombreEquipo(), f2.valor("competencia"), nomina);
         guardar();
         refrescar();
         info("Equipo inscrito en la competencia.");
@@ -235,6 +260,11 @@ public class PanelAdminDeportes extends PanelBase {
         }
         f.requerir("competencia");
         String competencia = f.valor("competencia");
+        if (!club().competenciaTieneGoleador(competencia)) {
+            salida.setText("La métrica de goleador no está disponible para " + competencia
+                    + ": solo aplica a competencias de fútbol.");
+            return;
+        }
         Socio goleador = club().goleadorTorneoCompetencia(competencia);
         if (goleador == null) {
             salida.setText("Todavía no hay goles registrados en " + competencia + ".");

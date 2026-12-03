@@ -57,7 +57,7 @@ public class GraficoLineas extends GraficoCartesiano {
                 g.setColor(color(s));
                 g.fill(new Ellipse2D.Double(x - 4, y - 4, 8, 8));
                 regiones.add(new Region(new Ellipse2D.Double(x - 9, y - 9, 18, 18),
-                        nombres.get(s) + " — " + categorias.get(c) + ": " + formato.apply(v)));
+                        nombres.get(s) + " - " + categorias.get(c) + ": " + formato.apply(v)));
                 if (etiquetar) {
                     String t = formato.apply(v);
                     g.setFont(FUENTE_VALOR);

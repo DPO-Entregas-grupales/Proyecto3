@@ -50,7 +50,7 @@ public class GraficoBarras extends GraficoCartesiano {
                 }
                 // zona sensible ampliada hacia arriba para que sea fácil de apuntar
                 zona.grow(2, 4);
-                regiones.add(new Region(zona, nombres.get(s) + " — " + categorias.get(c) + ": " + formato.apply(v)));
+                regiones.add(new Region(zona, nombres.get(s) + " - " + categorias.get(c) + ": " + formato.apply(v)));
 
                 if (etiquetar && v != 0) {
                     String t = formato.apply(v);

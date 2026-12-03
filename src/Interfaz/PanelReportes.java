@@ -38,7 +38,7 @@ public class PanelReportes extends PanelBase {
 
     public PanelReportes(ControladorGUI controlador) {
         super(controlador);
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        JPanel top = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 4));
         top.add(new JLabel("Reporte:"));
         top.add(cmbReporte);
         top.add(new JLabel("Competencia:"));

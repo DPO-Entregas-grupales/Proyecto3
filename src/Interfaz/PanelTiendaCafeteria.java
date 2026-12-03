@@ -106,7 +106,7 @@ public class PanelTiendaCafeteria extends PanelBase {
         panelCentro.add(panelDer);
         add(panelCentro, BorderLayout.CENTER);
 
-        JPanel panelPago = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 5));
+        JPanel panelPago = new JPanel(new WrapLayout(FlowLayout.RIGHT, 10, 5));
         panelPago.setBorder(BorderFactory.createTitledBorder("Finalizar Compra"));
 
         panelPago.add(new JLabel("Código descuento:"));

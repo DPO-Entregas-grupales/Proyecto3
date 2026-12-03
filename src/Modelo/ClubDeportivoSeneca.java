@@ -14,6 +14,7 @@ import Usuarios.Socio;
 import Usuarios.Usuario;
 import Usuarios.Empleado;
 import Usuarios.Invitado;
+import java.time.LocalDate;
 import Deportes.Deporte;
 import Deportes.Equipo;
 import Deportes.Competencia;
@@ -512,6 +513,20 @@ public class ClubDeportivoSeneca {
         }
     }
 
+    // No se puede registrar el resultado de un partido cuya fecha todavía no llega.
+    private void validarQueYaSeJugo(Partido partido) {
+        LocalDate fecha = null;
+        try {
+            fecha = LocalDate.parse(partido.getFecha());
+        } catch (Exception e) {
+            return;
+        }
+        if (fecha.isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("El partido es el " + partido.getFecha()
+                    + ": no se puede registrar el resultado antes de esa fecha");
+        }
+    }
+
     public void registrarMarcadorPartido(String idPartido, String marcador) {
         Partido partido = partidos.get(idPartido);
         if (partido == null) {
@@ -523,6 +538,7 @@ public class ClubDeportivoSeneca {
         if (!"Programado".equalsIgnoreCase(partido.getEstadoPartido())) {
             throw new IllegalArgumentException("El partido ya fue registrado");
         }
+        validarQueYaSeJugo(partido);
         int[] goles = separarMarcador(marcador);
         if (goles[0] == goles[1] && !partido.getDeporte().isPermiteEmpate()) {
             throw new IllegalArgumentException("En este deporte no se permiten empates");
@@ -648,6 +664,7 @@ public class ClubDeportivoSeneca {
         if (individual.getDeporte() == null) {
             throw new IllegalArgumentException("El partido no tiene deporte asignado");
         }
+        validarQueYaSeJugo(individual);
         Socio registra = null;
         Socio rival = null;
         if (individual.getSocio1().getIdUsuario().equals(idSocio)) {
@@ -840,6 +857,9 @@ public class ClubDeportivoSeneca {
     public List<String> reporteGoleadores(String nombreCompetencia) {
         if (competencias.get(nombreCompetencia) == null) {
             throw new IllegalArgumentException("La competencia no existe");
+        }
+        if (!competenciaTieneGoleador(nombreCompetencia)) {
+            throw new IllegalArgumentException("La métrica de goleadores no está disponible para esta competencia: solo aplica a fútbol");
         }
         List<Socio> socios = new ArrayList<>();
         List<Integer> goles = new ArrayList<>();
@@ -1344,6 +1364,15 @@ public class ClubDeportivoSeneca {
             }
         }
         return total;
+    }
+
+    // La métrica de goles solo existe para fútbol.
+    public boolean competenciaTieneGoleador(String nombreCompetencia) {
+        Competencia competencia = competencias.get(nombreCompetencia);
+        if (competencia == null || competencia.getDeporte() == null) {
+            return false;
+        }
+        return "Fútbol".equalsIgnoreCase(competencia.getDeporte().getNombreDeporte());
     }
 
     public Socio goleadorTorneoCompetencia(String nombreCompetencia) {

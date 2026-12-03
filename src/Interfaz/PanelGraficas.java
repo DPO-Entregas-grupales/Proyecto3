@@ -3,7 +3,6 @@ package Interfaz;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.FlowLayout;
-import java.text.Normalizer;
 import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -13,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.ToIntFunction;
 import javax.swing.BorderFactory;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
@@ -26,23 +24,9 @@ import javax.swing.SpinnerNumberModel;
 import Deportes.Competencia;
 import Deportes.Deporte;
 import Deportes.Equipo;
-import Deportes.InscripcionCompetencia;
-import Deportes.InscripcionIndividual;
-import Estadisticas.Estadistica;
-import Estadisticas.EstadisticaBaloncesto;
-import Estadisticas.EstadisticaFutbol;
-import Estadisticas.EstadisticaVoleibol;
-import Partidos.Partido;
-import Partidos.PartidoCompetencia;
-import Partidos.PartidoIndividual;
-import Partidos.PartidoInterno;
-import SesionEntrenamiento.AsistenciaEvaluacion;
-import SesionEntrenamiento.SesionEntrenamiento;
-import Tienda.Venta;
+import Deportes.InscripcionEquipo;
+import Modelo.AnalisisClub;
 import Usuarios.Administrador;
-import Usuarios.Entrenador;
-import Usuarios.Fisioterapeuta;
-import Usuarios.Invitado;
 import Usuarios.Socio;
 import Usuarios.Usuario;
 
@@ -63,37 +47,8 @@ public class PanelGraficas extends PanelBase {
     private static final String[] TIPOS_PARTIDO = {"Todos", "Internos", "De competencia"};
     private static final DateTimeFormatter DIA_MES = DateTimeFormatter.ofPattern("dd/MM");
 
-    /** Una estadística que se puede graficar: de qué clase es y cómo se lee su valor. */
-    private static final class Metrica {
-        final String nombre;
-        final Class<? extends Estadistica> clase;
-        final ToIntFunction<Estadistica> valor;
-
-        Metrica(String nombre, Class<? extends Estadistica> clase, ToIntFunction<Estadistica> valor) {
-            this.nombre = nombre;
-            this.clase = clase;
-            this.valor = valor;
-        }
-
-        @Override
-        public String toString() {
-            return nombre;
-        }
-    }
-
-    private static <T extends Estadistica> Metrica metrica(String nombre, Class<T> clase, ToIntFunction<T> lector) {
-        return new Metrica(nombre, clase, e -> lector.applyAsInt(clase.cast(e)));
-    }
-
-    private static final List<Metrica> METRICAS = List.of(
-            metrica("Goles", EstadisticaFutbol.class, EstadisticaFutbol::getGoles),
-            metrica("Asistencias", EstadisticaFutbol.class, EstadisticaFutbol::getAsistencias),
-            metrica("Tarjetas amarillas", EstadisticaFutbol.class, EstadisticaFutbol::getTarjetasAmarillas),
-            metrica("Tarjetas rojas", EstadisticaFutbol.class, EstadisticaFutbol::getTarjetasRojas),
-            metrica("Puntos", EstadisticaBaloncesto.class, EstadisticaBaloncesto::getPuntos),
-            metrica("Rebotes", EstadisticaBaloncesto.class, EstadisticaBaloncesto::getRebotes),
-            metrica("Aces", EstadisticaVoleibol.class, EstadisticaVoleibol::getAces),
-            metrica("Bloqueos", EstadisticaVoleibol.class, EstadisticaVoleibol::getBloqueos));
+    /** Hace todos los cálculos de las gráficas; este panel solo pide los datos y los dibuja. */
+    private final AnalisisClub analisis = new AnalisisClub(club(), tienda());
 
     /** Evita que los listeners de los combos disparen actualizaciones mientras se vuelven a llenar. */
     private boolean cargando;
@@ -110,7 +65,7 @@ public class PanelGraficas extends PanelBase {
     // ----- 2. Barras: desempeño por jugador -----
     private final GraficoBarras barrasJugadores = new GraficoBarras();
     private final JComboBox<String> bEquipo = new JComboBox<>();
-    private final JComboBox<Metrica> bMetrica = new JComboBox<>();
+    private final JComboBox<AnalisisClub.Metrica> bMetrica = new JComboBox<>();
     private final JComboBox<String> bTipo = new JComboBox<>(TIPOS_PARTIDO);
     private final JComboBox<String> bCompetencia = new JComboBox<>();
     private final JTextField bDesde = new JTextField(9);
@@ -142,13 +97,18 @@ public class PanelGraficas extends PanelBase {
         super(controlador);
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Resultados (pastel)", panelPastel());
-        tabs.addTab("Desempeño por jugador (barras)", panelBarrasJugadores());
-        // Los ingresos de la tienda y la cafetería solo los ve el administrador
-        if (usuario() == null || usuario() instanceof Administrador) {
-            tabs.addTab("Ingresos (barras)", panelIngresos());
+        if (usuario() instanceof Socio) {
+            // El socio ve solo sus propios resultados y el ranking del club
+            tabs.addTab("Posiciones y ranking", panelRanking());
+        } else {
+            tabs.addTab("Desempeño por jugador (barras)", panelBarrasJugadores());
+            // Los ingresos de la tienda y la cafetería solo los ve el administrador
+            if (usuario() == null || usuario() instanceof Administrador) {
+                tabs.addTab("Ingresos (barras)", panelIngresos());
+            }
+            tabs.addTab("Asistencia semanal (líneas)", panelLineas());
+            tabs.addTab("Posiciones y ranking", panelRanking());
         }
-        tabs.addTab("Asistencia semanal (líneas)", panelLineas());
-        tabs.addTab("Posiciones y ranking", panelRanking());
         lSemanas.setSelectedItem(8);
         add(tabs, BorderLayout.CENTER);
         refrescar();
@@ -162,7 +122,7 @@ public class PanelGraficas extends PanelBase {
     protected void refrescar() {
         cargando = true;
         try {
-            llenar(pSujeto, pVer.getSelectedIndex() == 0 ? nombresEquipos() : jugadoresConRanking(), null);
+            llenar(pSujeto, sujetosPastel(), null);
             llenar(pDeporte, nombresDeportes(true), TODOS);
             llenar(bEquipo, nombresEquipos(), null);
             llenar(bCompetencia, nombresCompetencias(), "Todas");
@@ -236,7 +196,7 @@ public class PanelGraficas extends PanelBase {
     private static JPanel filtros(Component[]... filas) {
         JPanel p = new JPanel(new java.awt.GridLayout(0, 1));
         for (Component[] fila : filas) {
-            JPanel f = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+            JPanel f = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 4));
             for (Component c : fila) {
                 f.add(c);
             }
@@ -289,43 +249,29 @@ public class PanelGraficas extends PanelBase {
         }
     }
 
-    private static LocalDate leerFecha(String texto) {
-        try {
-            return LocalDate.parse(texto);
-        } catch (DateTimeParseException | NullPointerException e) {
-            return null;
-        }
-    }
-
-    private static boolean enRango(LocalDate f, LocalDate desde, LocalDate hasta) {
-        if (desde == null && hasta == null) {
-            return true;
-        }
-        return f != null && (desde == null || !f.isBefore(desde)) && (hasta == null || !f.isAfter(hasta));
-    }
-
-    /** Convierte "2-1" en {2, 1}; devuelve null si el texto no tiene ese formato. */
-    private static int[] leerMarcador(String marcador) {
-        if (marcador == null) {
-            return null;
-        }
-        String[] partes = marcador.trim().split("-");
-        if (partes.length != 2) {
-            return null;
-        }
-        try {
-            return new int[]{Integer.parseInt(partes[0].trim()), Integer.parseInt(partes[1].trim())};
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private static String sinTildes(String s) {
-        return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase();
-    }
-
     private static String nombreCompleto(Usuario u) {
         return u.getNombre() + " " + u.getApellido();
+    }
+
+    /** Opciones del pastel: el administrador y los entrenadores ven todo, el socio solo lo suyo. */
+    private List<String> sujetosPastel() {
+        Usuario u = usuario();
+        if (u instanceof Socio) {
+            Socio socio = (Socio) u;
+            List<String> propios = new ArrayList<>();
+            if (pVer.getSelectedIndex() == 0) {
+                for (InscripcionEquipo i : socio.getInscripcionesEquipos()) {
+                    propios.add(i.getEquipo().getNombreEquipo());
+                }
+            } else if (!socio.getInscripcionesIndividuales().isEmpty()) {
+                propios.add(opcion(socio));
+            }
+            return propios;
+        }
+        if (pVer.getSelectedIndex() == 0) {
+            return nombresEquipos();
+        }
+        return jugadoresConRanking();
     }
 
     private List<String> jugadoresConRanking() {
@@ -338,10 +284,6 @@ public class PanelGraficas extends PanelBase {
         return r;
     }
 
-    private static boolean esFinalizado(Partido p) {
-        return "Finalizado".equalsIgnoreCase(p.getEstadoPartido());
-    }
-
     // =====================================================================================
     // 1. Pastel de resultados
     // =====================================================================================
@@ -349,7 +291,7 @@ public class PanelGraficas extends PanelBase {
     private JPanel panelPastel() {
         alCambiar(pVer, () -> {
             cargando = true;
-            llenar(pSujeto, pVer.getSelectedIndex() == 0 ? nombresEquipos() : jugadoresConRanking(), null);
+            llenar(pSujeto, sujetosPastel(), null);
             cargando = false;
             habilitarCampos();
             actualizarPastel();
@@ -369,88 +311,34 @@ public class PanelGraficas extends PanelBase {
     private void actualizarPastel() {
         String sujeto = (String) pSujeto.getSelectedItem();
         if (sujeto == null) {
-            pastel.setDatos(pVer.getSelectedIndex() == 0 ? "Resultados por equipo" : "Resultados por jugador", new LinkedHashMap<>());
+            String titulo = "Resultados por jugador";
+            if (pVer.getSelectedIndex() == 0) {
+                titulo = "Resultados por equipo";
+            }
+            pastel.setDatos(titulo, new LinkedHashMap<>());
             return;
         }
         LocalDate desde = fechaOpcional(pDesde, "Desde");
         LocalDate hasta = fechaOpcional(pHasta, "Hasta");
-        int victorias = 0;
-        int derrotas = 0;
-        int empates = 0;
-
+        Map<String, Double> datos;
+        String nombre;
         if (pVer.getSelectedIndex() == 0) {
-            int tipo = pTipo.getSelectedIndex(); // 0 todos, 1 internos, 2 competencia
-            for (Partido p : club().getPartidos().values()) {
-                if (!esFinalizado(p) || !enRango(leerFecha(p.getFecha()), desde, hasta)) {
-                    continue;
-                }
-                // El marcador es "a-b": primero el equipo 1 (partido interno) o el del club (competencia)
-                boolean primero;
-                if (p instanceof PartidoInterno && (tipo == 0 || tipo == 1)) {
-                    PartidoInterno i = (PartidoInterno) p;
-                    if (i.getEquipo1().getNombreEquipo().equals(sujeto)) {
-                        primero = true;
-                    } else if (i.getEquipo2().getNombreEquipo().equals(sujeto)) {
-                        primero = false;
-                    } else {
-                        continue;
-                    }
-                } else if (p instanceof PartidoCompetencia && (tipo == 0 || tipo == 2)
-                        && ((PartidoCompetencia) p).getEquipo().getNombreEquipo().equals(sujeto)) {
-                    primero = true;
-                } else {
-                    continue;
-                }
-                int[] m = leerMarcador(p.getMarcadorFinal());
-                if (m == null) {
-                    continue;
-                }
-                int propios = primero ? m[0] : m[1];
-                int rival = primero ? m[1] : m[0];
-                if (propios > rival) {
-                    victorias++;
-                } else if (propios < rival) {
-                    derrotas++;
-                } else {
-                    empates++;
-                }
-            }
+            datos = analisis.resultadosEquipo(sujeto, pTipo.getSelectedIndex(), desde, hasta);
+            nombre = sujeto;
         } else {
-            String idJugador = idDe(sujeto);
             String deporte = (String) pDeporte.getSelectedItem();
-            boolean todosDeportes = deporte == null || TODOS.equals(deporte);
-            for (Partido p : club().getPartidos().values()) {
-                if (!(p instanceof PartidoIndividual) || !esFinalizado(p) || !enRango(leerFecha(p.getFecha()), desde, hasta)) {
-                    continue;
-                }
-                PartidoIndividual pi = (PartidoIndividual) p;
-                if (!todosDeportes && (pi.getDeporte() == null || !deporte.equals(pi.getDeporte().getNombreDeporte()))) {
-                    continue;
-                }
-                // El marcador individual es "sets del socio 1 - sets del socio 2"
-                boolean esUno = pi.getSocio1() != null && pi.getSocio1().getIdUsuario().equals(idJugador);
-                boolean esDos = pi.getSocio2() != null && pi.getSocio2().getIdUsuario().equals(idJugador);
-                int[] m = leerMarcador(p.getMarcadorFinal());
-                if ((!esUno && !esDos) || m == null) {
-                    continue;
-                }
-                int propios = esUno ? m[0] : m[1];
-                int rival = esUno ? m[1] : m[0];
-                if (propios > rival) {
-                    victorias++;
-                } else if (propios < rival) {
-                    derrotas++;
-                } else {
-                    empates++;
-                }
+            if (deporte == null || TODOS.equals(deporte)) {
+                deporte = null;
             }
+            datos = analisis.resultadosJugador(idDe(sujeto), deporte, desde, hasta);
+            nombre = sujeto.substring(sujeto.indexOf(" - ") + 3);
         }
-        Map<String, Double> datos = new LinkedHashMap<>();
-        datos.put("Victorias", (double) victorias);
-        datos.put("Derrotas", (double) derrotas);
-        datos.put("Empates", (double) empates);
-        String nombre = pVer.getSelectedIndex() == 0 ? sujeto : sujeto.substring(sujeto.indexOf(" - ") + 3);
-        pastel.setDatos("Resultados de " + nombre + " (" + (victorias + derrotas + empates) + (victorias + derrotas + empates == 1 ? " partido finalizado)" : " partidos finalizados)"), datos);
+        int total = (int) (datos.get(AnalisisClub.VICTORIAS) + datos.get(AnalisisClub.DERROTAS) + datos.get(AnalisisClub.EMPATES));
+        String sufijo = " partidos finalizados)";
+        if (total == 1) {
+            sufijo = " partido finalizado)";
+        }
+        pastel.setDatos("Resultados de " + nombre + " (" + total + sufijo, datos);
     }
 
     // =====================================================================================
@@ -480,87 +368,42 @@ public class PanelGraficas extends PanelBase {
         return contenedor(f, barrasJugadores, "Suma de la estadística de cada jugador del equipo en los partidos que cumplen los filtros.");
     }
 
-    /** Estadísticas que tiene sentido graficar para un equipo: las de su deporte y las que ya tiene registradas. */
+    /** Estadísticas que tiene sentido graficar para el equipo elegido (las calcula el modelo). */
     private void llenarMetricas() {
-        Metrica anterior = (Metrica) bMetrica.getSelectedItem();
+        AnalisisClub.Metrica anterior = (AnalisisClub.Metrica) bMetrica.getSelectedItem();
         bMetrica.removeAllItems();
         Equipo equipo = club().getEquipos().get((String) bEquipo.getSelectedItem());
-        if (equipo == null) {
-            return;
-        }
-        String deporte = sinTildes(equipo.getDeporteEquipo().getNombreDeporte());
-        for (Metrica m : METRICAS) {
-            boolean porDeporte = (m.clase == EstadisticaFutbol.class && (deporte.contains("futbol") || deporte.contains("futsal")))
-                    || (m.clase == EstadisticaBaloncesto.class && (deporte.contains("baloncesto") || deporte.contains("basket")))
-                    || (m.clase == EstadisticaVoleibol.class && (deporte.contains("voleibol") || deporte.contains("voley")));
-            if (porDeporte || equipoTieneEstadisticas(equipo, m.clase)) {
-                bMetrica.addItem(m);
-            }
+        for (AnalisisClub.Metrica m : analisis.metricasDisponibles(equipo)) {
+            bMetrica.addItem(m);
         }
         if (anterior != null) {
             for (int i = 0; i < bMetrica.getItemCount(); i++) {
-                if (bMetrica.getItemAt(i).nombre.equals(anterior.nombre)) {
+                if (bMetrica.getItemAt(i).getNombre().equals(anterior.getNombre())) {
                     bMetrica.setSelectedIndex(i);
                 }
             }
         }
     }
 
-    private boolean equipoTieneEstadisticas(Equipo equipo, Class<? extends Estadistica> clase) {
-        for (Estadistica e : club().getEstadisticas()) {
-            if (clase.isInstance(e) && equipo.getSocios().contains(e.getSocio())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private void actualizarBarrasJugadores() {
         Equipo equipo = club().getEquipos().get((String) bEquipo.getSelectedItem());
-        Metrica metrica = (Metrica) bMetrica.getSelectedItem();
+        AnalisisClub.Metrica metrica = (AnalisisClub.Metrica) bMetrica.getSelectedItem();
         if (equipo == null || metrica == null) {
             barrasJugadores.setDatos("Desempeño por jugador", "", new ArrayList<>(), new LinkedHashMap<>());
             return;
         }
         LocalDate desde = fechaOpcional(bDesde, "Desde");
         LocalDate hasta = fechaOpcional(bHasta, "Hasta");
-        int tipo = bTipo.getSelectedIndex();
-        String competencia = bCompetencia.getSelectedIndex() <= 0 ? null : (String) bCompetencia.getSelectedItem();
-
-        Map<Socio, Integer> totales = new LinkedHashMap<>();
-        for (Socio s : equipo.getSocios()) {
-            totales.put(s, 0);
+        String competencia = null;
+        if (bCompetencia.getSelectedIndex() > 0) {
+            competencia = (String) bCompetencia.getSelectedItem();
         }
-        for (Estadistica e : club().getEstadisticas()) {
-            Partido p = e.getPartido();
-            if (!metrica.clase.isInstance(e) || !totales.containsKey(e.getSocio()) || p == null
-                    || !enRango(leerFecha(p.getFecha()), desde, hasta)) {
-                continue;
-            }
-            if (tipo == 1 && !(p instanceof PartidoInterno)) {
-                continue;
-            }
-            if (tipo == 2) {
-                if (!(p instanceof PartidoCompetencia)) {
-                    continue;
-                }
-                Competencia c = ((PartidoCompetencia) p).getCompetencia();
-                if (competencia != null && (c == null || !competencia.equals(c.getNombreCompetencia()))) {
-                    continue;
-                }
-            }
-            totales.merge(e.getSocio(), metrica.valor.applyAsInt(e), Integer::sum);
-        }
-        List<String> nombres = new ArrayList<>();
-        List<Double> valores = new ArrayList<>();
-        for (Map.Entry<Socio, Integer> entrada : totales.entrySet()) {
-            nombres.add(nombreCompleto(entrada.getKey()));
-            valores.add((double) entrada.getValue());
-        }
+        AnalisisClub.Serie datos = analisis.estadisticaPorJugador(equipo, metrica, bTipo.getSelectedIndex(), competencia, desde, hasta);
         Map<String, List<Double>> series = new LinkedHashMap<>();
-        series.put(metrica.nombre, valores);
+        series.put(metrica.getNombre(), datos.getValores());
         barrasJugadores.setFormatoValor(GraficoBase::formatoNumero);
-        barrasJugadores.setDatos(metrica.nombre + " por jugador — " + equipo.getNombreEquipo(), metrica.nombre, nombres, series);
+        barrasJugadores.setDatos(metrica.getNombre() + " por jugador - " + equipo.getNombreEquipo(), metrica.getNombre(),
+                datos.getEtiquetas(), series);
     }
 
     // =====================================================================================
@@ -576,19 +419,8 @@ public class PanelGraficas extends PanelBase {
                 new JLabel("Ventas:"), iTipo, new JLabel("Cliente:"), iCliente,
                 UtilGUI.boton("Actualizar", this, this::actualizarIngresos)));
         return contenedor(f, barrasIngresos,
-                "Ingreso neto = subtotal − descuento. No incluye el IVA (19 %) de la tienda, ni el impuesto (8 %) y la propina de la cafetería. "
+                "Ingreso neto = subtotal - descuento. No incluye el IVA (19 %) de la tienda, ni el impuesto (8 %) y la propina de la cafetería. "
                 + "Si deja vacío el primer día se muestran los últimos días con ventas. El sistema no maneja mensualidades, por eso no aparecen.");
-    }
-
-    private boolean clienteCoincide(Usuario u, int filtro) {
-        return switch (filtro) {
-            case 1 -> u instanceof Socio;
-            case 2 -> u instanceof Entrenador;
-            case 3 -> u instanceof Fisioterapeuta;
-            case 4 -> u instanceof Administrador;
-            case 5 -> u instanceof Invitado;
-            default -> true;
-        };
     }
 
     private void actualizarIngresos() {
@@ -596,41 +428,30 @@ public class PanelGraficas extends PanelBase {
         LocalDate inicio = fechaOpcional(iInicio, "Primer día");
         if (inicio == null) {
             // por defecto, la ventana termina en la última venta registrada (o en hoy si no hay ventas)
-            LocalDate ultima = null;
-            for (Venta v : tienda().getVentas()) {
-                LocalDate f = leerFecha(v.getFecha());
-                if (f != null && (ultima == null || f.isAfter(ultima))) {
-                    ultima = f;
-                }
+            LocalDate ultima = analisis.fechaUltimaVenta();
+            if (ultima == null) {
+                ultima = LocalDate.now();
             }
-            inicio = (ultima == null ? LocalDate.now() : ultima).minusDays(dias - 1L);
+            inicio = ultima.minusDays(dias - 1L);
         }
-        double[] tienda = new double[dias];
-        double[] cafeteria = new double[dias];
-        int filtroCliente = iCliente.getSelectedIndex();
-        for (Venta v : tienda().getVentas()) {
-            LocalDate f = leerFecha(v.getFecha());
-            if (f == null || f.isBefore(inicio) || !f.isBefore(inicio.plusDays(dias))
-                    || (v.getUsuario() != null && !clienteCoincide(v.getUsuario(), filtroCliente))
-                    || (v.getUsuario() == null && filtroCliente != 0)) {
-                continue;
-            }
-            int i = (int) java.time.temporal.ChronoUnit.DAYS.between(inicio, f);
-            if (Venta.CAFETERIA.equalsIgnoreCase(v.getTipo())) {
-                cafeteria[i] += v.getSubTotal();
-            } else {
-                tienda[i] += v.getSubTotal() - v.getDescuento();
-            }
-        }
-        boolean verTienda = iTipo.getSelectedIndex() != 2;
-        boolean verCafeteria = iTipo.getSelectedIndex() != 1;
+        AnalisisClub.IngresosDiarios ingresos = analisis.ingresosDiarios(inicio, dias, iCliente.getSelectedIndex());
+        boolean verTienda = iTipo.getSelectedIndex() != AnalisisClub.VENTAS_CAFETERIA;
+        boolean verCafeteria = iTipo.getSelectedIndex() != AnalisisClub.VENTAS_TIENDA;
         List<String> categorias = new ArrayList<>();
         List<Double> vTienda = new ArrayList<>();
         List<Double> vCafeteria = new ArrayList<>();
         for (int i = 0; i < dias; i++) {
             categorias.add(inicio.plusDays(i).format(DIA_MES));
-            vTienda.add(verTienda ? tienda[i] : Double.NaN);
-            vCafeteria.add(verCafeteria ? cafeteria[i] : Double.NaN);
+            if (verTienda) {
+                vTienda.add(ingresos.getTienda()[i]);
+            } else {
+                vTienda.add(Double.NaN);
+            }
+            if (verCafeteria) {
+                vCafeteria.add(ingresos.getCafeteria()[i]);
+            } else {
+                vCafeteria.add(Double.NaN);
+            }
         }
         // Siempre las mismas dos series en el mismo orden: cada área conserva su color aunque se filtre la otra
         Map<String, List<Double>> series = new LinkedHashMap<>();
@@ -680,84 +501,49 @@ public class PanelGraficas extends PanelBase {
         int semanas = (Integer) lSemanas.getSelectedItem();
         LocalDate fin = fechaOpcional(lHasta, "Hasta");
         if (fin == null) {
-            for (AsistenciaEvaluacion a : club().getAsistenciaEvaluaciones()) {
-                LocalDate f = fechaSesion(a);
-                if (f != null && (fin == null || f.isAfter(fin))) {
-                    fin = f;
-                }
-            }
+            fin = analisis.fechaUltimaSesion();
             if (fin == null) {
                 fin = LocalDate.now();
             }
         }
-        LocalDate inicio = fin.minusDays(7L * semanas - 1);
-
         Equipo equipo = club().getEquipos().get((String) lEquipo.getSelectedItem());
-        String jugador = lJugador.getSelectedIndex() <= 0 ? null : idDe((String) lJugador.getSelectedItem());
-
-        int[][] conteo = new int[semanas][3]; // asistió, llegó tarde, faltó
-        double[] sumaNotas = new double[semanas];
-        int[] nNotas = new int[semanas];
-        for (AsistenciaEvaluacion a : club().getAsistenciaEvaluaciones()) {
-            LocalDate f = fechaSesion(a);
-            if (f == null || f.isBefore(inicio) || f.isAfter(fin) || a.getSocio() == null) {
-                continue;
-            }
-            if (equipo != null && !equipo.getSocios().contains(a.getSocio())) {
-                continue;
-            }
-            if (jugador != null && !jugador.equals(a.getSocio().getIdUsuario())) {
-                continue;
-            }
-            int semana = (int) (java.time.temporal.ChronoUnit.DAYS.between(inicio, f) / 7);
-            String estado = a.getEstadoAsistencia();
-            if ("Asistió".equals(estado)) {
-                conteo[semana][0]++;
-            } else if ("Llegó tarde".equals(estado)) {
-                conteo[semana][1]++;
-            } else if ("Faltó".equals(estado)) {
-                conteo[semana][2]++;
-            }
-            if (a.getNotaDesempeno() > 0) {
-                sumaNotas[semana] += a.getNotaDesempeno();
-                nNotas[semana]++;
-            }
+        String jugador = null;
+        if (lJugador.getSelectedIndex() > 0) {
+            jugador = idDe((String) lJugador.getSelectedItem());
         }
+        AnalisisClub.AsistenciaSemanal datos = analisis.asistenciaSemanal(equipo, jugador, semanas, fin);
+
         List<String> categorias = new ArrayList<>();
         for (int s = 0; s < semanas; s++) {
-            categorias.add(inicio.plusDays(7L * s).format(DIA_MES));
+            categorias.add(datos.getInicio().plusDays(7L * s).format(DIA_MES));
         }
-        Map<String, List<Double>> series = new LinkedHashMap<>();
-        String sujeto = equipo == null ? "todos los equipos" : equipo.getNombreEquipo();
+        String sujeto = "todos los equipos";
+        if (equipo != null) {
+            sujeto = equipo.getNombreEquipo();
+        }
         if (jugador != null) {
             sujeto = nombreCompleto(club().getUsuarios().get(jugador));
         }
+        Map<String, List<Double>> series = new LinkedHashMap<>();
         if (lMetrica.getSelectedIndex() == 0) {
-            String[] nombres = {"Asistió", "Llegó tarde", "Faltó"};
-            for (int e = 0; e < 3; e++) {
-                List<Double> valores = new ArrayList<>();
-                for (int s = 0; s < semanas; s++) {
-                    int total = conteo[s][0] + conteo[s][1] + conteo[s][2];
-                    valores.add(total == 0 ? Double.NaN : 100.0 * conteo[s][e] / total);
-                }
-                series.put(nombres[e], valores);
-            }
+            series.put("Asistió", aLista(datos.getPorcentajeAsistio()));
+            series.put("Llegó tarde", aLista(datos.getPorcentajeTarde()));
+            series.put("Faltó", aLista(datos.getPorcentajeFalto()));
             lineas.setFormatoValor(v -> GraficoBase.formatoNumero(v) + " %");
-            lineas.setDatos("Asistencia a entrenamientos — " + sujeto, "Porcentaje de las asistencias registradas en la semana", categorias, series);
+            lineas.setDatos("Asistencia a entrenamientos - " + sujeto, "Porcentaje de las asistencias registradas en la semana", categorias, series);
         } else {
-            List<Double> valores = new ArrayList<>();
-            for (int s = 0; s < semanas; s++) {
-                valores.add(nNotas[s] == 0 ? Double.NaN : sumaNotas[s] / nNotas[s]);
-            }
-            series.put("Nota promedio", valores);
+            series.put("Nota promedio", aLista(datos.getNotaPromedio()));
             lineas.setFormatoValor(GraficoBase::formatoNumero);
-            lineas.setDatos("Nota de desempeño promedio — " + sujeto, "Nota de 1 a 5 (las asistencias sin nota no cuentan)", categorias, series);
+            lineas.setDatos("Nota de desempeño promedio - " + sujeto, "Nota de 1 a 5 (las asistencias sin nota no cuentan)", categorias, series);
         }
     }
 
-    private LocalDate fechaSesion(AsistenciaEvaluacion a) {
-        SesionEntrenamiento s = a.getSesionEntrenamiento();
-        return s == null ? null : leerFecha(s.getFecha());
+    private static List<Double> aLista(double[] valores) {
+        List<Double> lista = new ArrayList<>();
+        for (double v : valores) {
+            lista.add(v);
+        }
+        return lista;
     }
 
     // =====================================================================================
@@ -785,47 +571,42 @@ public class PanelGraficas extends PanelBase {
 
     private void actualizarRanking() {
         String objetivo = (String) rObjetivo.getSelectedItem();
-        List<String> nombres = new ArrayList<>();
-        List<Double> valores = new ArrayList<>();
+        AnalisisClub.Serie datos;
         String titulo;
         String ejeY;
         String serie;
         if (rVer.getSelectedIndex() == 0) {
-            Competencia c = objetivo == null ? null : club().getCompetencias().get(objetivo);
-            titulo = "Puntos por equipo" + (c == null ? "" : " — " + c.getNombreCompetencia());
+            Competencia c = null;
+            if (objetivo != null) {
+                c = club().getCompetencias().get(objetivo);
+            }
+            titulo = "Puntos por equipo";
+            if (c != null) {
+                titulo = titulo + " - " + c.getNombreCompetencia();
+            }
             ejeY = "Puntos acumulados en la competencia";
             serie = "Puntos";
-            if (c != null) {
-                List<InscripcionCompetencia> orden = new ArrayList<>(c.getInscripcionesCompetencia());
-                orden.sort((a, b) -> Integer.compare(b.getPuntosAcumulados(), a.getPuntosAcumulados()));
-                for (InscripcionCompetencia i : orden) {
-                    nombres.add(i.getEquipo().getNombreEquipo());
-                    valores.add((double) i.getPuntosAcumulados());
-                }
-            }
+            datos = analisis.puntosPorEquipo(c);
         } else {
-            Deporte d = objetivo == null ? null : club().getDeportes().get(objetivo);
-            titulo = "Ranking individual" + (d == null ? "" : " — " + d.getNombreDeporte());
+            Deporte d = null;
+            if (objetivo != null) {
+                d = club().getDeportes().get(objetivo);
+            }
+            titulo = "Ranking individual";
+            if (d != null) {
+                titulo = titulo + " - " + d.getNombreDeporte();
+            }
             ejeY = "Puntaje de ranking";
             serie = "Puntaje";
-            if (d != null) {
-                String nivel = rNivel.getSelectedIndex() <= 0 ? null : (String) rNivel.getSelectedItem();
-                List<InscripcionIndividual> orden = new ArrayList<>();
-                for (InscripcionIndividual i : club().getInscripcionesIndividual()) {
-                    if (i.getDeporteIndividual() == d && (nivel == null || nivel.equals(i.getNivel()))) {
-                        orden.add(i);
-                    }
-                }
-                orden.sort((a, b) -> Double.compare(b.getPuntajeRanking(), a.getPuntajeRanking()));
-                for (InscripcionIndividual i : orden) {
-                    nombres.add(nombreCompleto(i.getSocio()));
-                    valores.add(i.getPuntajeRanking());
-                }
+            String nivel = null;
+            if (rNivel.getSelectedIndex() > 0) {
+                nivel = (String) rNivel.getSelectedItem();
             }
+            datos = analisis.rankingIndividual(d, nivel);
         }
         Map<String, List<Double>> series = new LinkedHashMap<>();
-        series.put(serie, valores);
+        series.put(serie, datos.getValores());
         barrasRanking.setFormatoValor(GraficoBase::formatoNumero);
-        barrasRanking.setDatos(titulo, ejeY, nombres, series);
+        barrasRanking.setDatos(titulo, ejeY, datos.getEtiquetas(), series);
     }
 }

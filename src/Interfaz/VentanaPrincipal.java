@@ -121,6 +121,7 @@ public class VentanaPrincipal extends JFrame {
             agregarModulo("PARTIDOS_SOCIO", "Partidos Individuales", new PanelSocioPartidos(controlador));
             agregarModulo("RESERVAS", "Reservar Instalación", new PanelSocioReservas(controlador));
             agregarModulo("TORNEOS", "Torneos y Bonos", new PanelTorneos(controlador));
+            agregarModulo("GRAFICAS", "Mis gráficas", new PanelGraficas(controlador));
         }
 
         agregarModulo("TIENDA", "Tienda y Cafetería", new PanelTiendaCafeteria(controlador, this));
