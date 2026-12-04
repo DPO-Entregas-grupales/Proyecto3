@@ -162,6 +162,17 @@ public class Equipo {
         return null;
     }
 
+    /** Socios activos del equipo que no están suspendidos, es decir, los que pueden estar en una nómina. */
+    public List<Socio> getJugadoresHabilitados() {
+        List<Socio> habilitados = new ArrayList<>();
+        for (Socio socio : this.socios) {
+            if (socio.isActivo() && socioPuedeJugar(socio)) {
+                habilitados.add(socio);
+            }
+        }
+        return habilitados;
+    }
+
     public boolean socioPuedeJugar(Socio socio) {
         InscripcionEquipo inscripcion = getInscripcionDe(socio);
         if (inscripcion == null) {

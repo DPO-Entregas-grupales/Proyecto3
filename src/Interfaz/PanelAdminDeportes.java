@@ -222,21 +222,16 @@ public class PanelAdminDeportes extends PanelBase {
         f1.requerir("equipo");
         Equipo equipo = club().getEquipos().get(f1.valor("equipo"));
         List<String> compatibles = new ArrayList<>();
-        for (Competencia c : club().getCompetencias().values()) {
-            boolean mismoDeporte = c.getDeporte() == null || c.getDeporte() == equipo.getDeporteEquipo();
-            if (mismoDeporte && c.getCategoria() == equipo.getCategoriaEdad() && !equipo.estaInscritoEn(c)) {
-                compatibles.add(c.getNombreCompetencia());
-            }
+        for (Competencia c : club().competenciasDisponiblesPara(equipo)) {
+            compatibles.add(c.getNombreCompetencia());
         }
         if (compatibles.isEmpty()) {
-            throw new IllegalArgumentException("No hay competencias disponibles para este equipo (mismo deporte y categoría, sin inscripción previa).");
+            throw new IllegalArgumentException("No hay competencias disponibles para este equipo (revise que tenga el mínimo de jugadores habilitados)");
         }
         // Paso 2: la nómina solo ofrece los jugadores habilitados del equipo, ya marcados
         List<String> jugadores = new ArrayList<>();
-        for (Socio s : equipo.getSocios()) {
-            if (s.isActivo() && equipo.socioPuedeJugar(s)) {
-                jugadores.add(opcion(s));
-            }
+        for (Socio s : equipo.getJugadoresHabilitados()) {
+            jugadores.add(opcion(s));
         }
         Formulario f2 = new Formulario("Inscribir equipo en competencia (2 de 2)")
                 .combo("competencia", "Competencia", compatibles)

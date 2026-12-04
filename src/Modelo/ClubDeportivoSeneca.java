@@ -267,6 +267,18 @@ public class ClubDeportivoSeneca {
         }
     }
 
+    /** Competencias en las que el equipo todavía puede inscribirse (deporte, categoría y sin inscripción previa). */
+    public List<Competencia> competenciasDisponiblesPara(Equipo equipo) {
+        List<Competencia> disponibles = new ArrayList<>();
+        for (Competencia competencia : competencias.values()) {
+            String motivo = equipo.motivoNoPuedeInscribirseEnCompetencia(competencia, equipo.getJugadoresHabilitados());
+            if (motivo == null) {
+                disponibles.add(competencia);
+            }
+        }
+        return disponibles;
+    }
+
     public void realizarInscripcionCompetencia(int puntosAcumulados, String posicion, String nombreEquipo, String nombreCompetencia, List<Socio> nominaJugadores) {
         Equipo equipo = equipos.get(nombreEquipo);
         Competencia competencia = competencias.get(nombreCompetencia);
