@@ -33,13 +33,13 @@ import Usuarios.Usuario;
 /**
  * Visualizaciones del club. Todas las gráficas se dibujan con los datos actuales del sistema
  * (nada es una imagen fija), se actualizan al cambiar un filtro y al volver a abrir el módulo.
- * <ol>
- *   <li>Pastel: victorias, derrotas y empates de un equipo o de un jugador.</li>
- *   <li>Barras: estadística de desempeño por jugador de un equipo.</li>
- *   <li>Barras: ingresos netos por día de la tienda y la cafetería.</li>
- *   <li>Líneas: asistencia (o nota) a los entrenamientos por semana.</li>
- *   <li>Complementaria (barras): puntos por equipo en una competencia o ranking individual.</li>
- * </ol>
+ * 
+ *   Pastel: victorias, derrotas y empates de un equipo o de un jugador.
+ *   Barras: estadística de desempeño por jugador de un equipo.
+ *   Barras: ingresos netos por día de la tienda y la cafetería.
+ *   Líneas: asistencia (o nota) a los entrenamientos por semana.
+ *   Complementaria (barras): puntos por equipo en una competencia o ranking individual.
+ *
  */
 public class PanelGraficas extends PanelBase {
 

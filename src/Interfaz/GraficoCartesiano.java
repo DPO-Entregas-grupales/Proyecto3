@@ -29,10 +29,10 @@ public abstract class GraficoCartesiano extends GraficoBase {
     protected double yMax;
 
     /**
-     * @param titulo     título de la gráfica
-     * @param ejeY       descripción de lo que mide el eje Y (con unidades)
-     * @param categorias etiquetas del eje X
-     * @param series     nombre de la serie -> un valor por categoría (mismo orden que categorias)
+     * @param titulo: título de la gráfica
+     * @param ejeY: descripción de lo que mide el eje Y (con unidades)
+     * @param categorias: etiquetas del eje X
+     * @param serie: nombre de la serie -> un valor por categoría (mismo orden que categorias)
      */
     public void setDatos(String titulo, String ejeY, List<String> categorias, Map<String, List<Double>> series) {
         this.titulo = titulo;
